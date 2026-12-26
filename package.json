@@ -1,0 +1,9 @@
+{
+  "name": "concordia-scorecard",
+  "private": true,
+  "description": "Concordia Venus scorecard: a single static page. package.json only exists to run the tests.",
+  "scripts": {
+    "test": "node tests/scorecard.test.js",
+    "test:screenshots": "node tests/scorecard.test.js --screenshots"
+  }
+}
