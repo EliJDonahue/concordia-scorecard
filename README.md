@@ -17,6 +17,8 @@ A mobile-friendly final-scoring calculator for **Concordia Venus**, for individu
 3. **Save the result.**
    - **Download scorecard** saves a dated, self-contained file such as `concordia-venus-2026-12-26.html`. It has the final standings at the top, followed by every player's points per god and the numbers behind them.
    - **Print / Save as PDF** prints the same layout.
+   - On a phone these two buttons show as icons (a download arrow and a printer) so the button row fits on one line.
+4. **Light or dark.** The page follows your device's setting. The moon/sun button, next to **Start scoring** and in the scoring buttons, switches it, and your browser remembers the choice.
 
 ## Notes
 
@@ -36,6 +38,8 @@ A mobile-friendly final-scoring calculator for **Concordia Venus**, for individu
   - the leave-page warning, autosave and restore
   - drag, touch and arrow reordering
   - the ruleset and player-count rules
+  - the light/dark toggle, the icon buttons and Roman-numeral places
+  - text contrast against WCAG AA in light and dark mode
 - **Running the tests:**
   ```sh
   npm i --no-save playwright && npx playwright install chromium   # first time only
