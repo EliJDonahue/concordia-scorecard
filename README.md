@@ -25,6 +25,24 @@ A mobile-friendly final-scoring calculator for **Concordia Venus**, for individu
 - **Player counts** follow the official ranges: 2–5 for individual play, 4 or 6 for team play.
 - **No build step:** the whole app is `index.html`. Open it locally or serve it with GitHub Pages from the root of `main`.
 
+## Development
+
+- **No dependencies to run the app.** Edit `index.html` and open it in a browser.
+- **Tests:** `tests/scorecard.test.js` drives the page in headless Chromium with [Playwright](https://playwright.dev). It checks:
+  - layout at 360px, 390px and 1280px wide, with no sideways scrolling
+  - scoring, checked against an independent copy of the formulas
+  - Praefectus Magnus tiebreaks
+  - the download
+  - the leave-page warning, autosave and restore
+  - drag, touch and arrow reordering
+  - the ruleset and player-count rules
+- **Running the tests:**
+  ```sh
+  npm i --no-save playwright && npx playwright install chromium   # first time only
+  npm test                    # prints ok/FAIL per check, exits 1 on any failure
+  npm run test:screenshots    # also saves screenshots to tests/output/ (git-ignored)
+  ```
+
 ---
 
 *Unofficial fan-made scoring aid; not affiliated with PD-Verlag / Rio Grande Games.*
