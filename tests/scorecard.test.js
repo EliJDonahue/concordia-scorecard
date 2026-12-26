@@ -168,6 +168,11 @@ function serve() {
     await pg.selectOption('#pm', {label: 'Mary'});
     assert((await pg.textContent('#tie')).includes('Mary wins (holds it)'), 'tied PM holder wins');
     assert((await pg.textContent('.row.win .nm')).includes('Mary'), 'winner row is highlighted');
+    // standings use Roman numerals
+    const places = await pg.$$eval('.row .pos', e => e.map(x => x.textContent));
+    assert(places[0] === 'I' && places.every(p => /^[IVX]+$/.test(p)), `standings show Roman numerals (${places})`);
+    assert(await pg.getAttribute('.row .pos >> nth=0', 'aria-label') === 'Place 1', 'Roman place has a readable label');
+
 
     // download
     const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#dl')]);
@@ -229,8 +234,66 @@ function serve() {
     await desk.goto(URL);
     await desk.click('#start');
     await desk.fill('#f-vc', '1'); await desk.fill('#f-coins', '25');
+    const deskLabels = await desk.$$eval('.actions .bl', e => e.map(x => x.getBoundingClientRect().width > 1));
+    assert(deskLabels.length === 3 && deskLabels.every(Boolean), 'desktop shows text labels beside the icons');
     assert(await desk.isVisible('.tblwrap') && !(await desk.isVisible('#bcards')), 'desktop shows the breakdown table');
     await shot(desk, 'desktop-scoring.png');
+
+    // icon buttons: one row on the narrowest phone, full names for screen readers
+    await small.reload();
+    const rowTops = await small.$$eval('.actions > button', e => e.map(x => Math.round(x.getBoundingClientRect().top)));
+    assert(rowTops.length === 4 && new Set(rowTops).size === 1, 'action buttons fit on one row at 360px');
+    for (const name of ['Edit setup', 'Download scorecard', 'Print / Save as PDF', 'Dark mode'])
+      assert(await small.getByRole('button', {name, exact: true}).isVisible(), `button named "${name}" at 360px`);
+
+    // light/dark toggle
+    const themePage = async scheme => {
+      const c = await browser.newContext({viewport: {width: 390, height: 844}, colorScheme: scheme});
+      const p = await c.newPage(); watch(p); await p.goto(URL); return p;
+    };
+    const theme = p => p.evaluate(() => document.documentElement.dataset.theme);
+    const label = (p, s) => p.locator(s + ' [data-theme-toggle]').textContent();
+    const tp = await themePage('light');
+    assert(await theme(tp) === 'light' && (await label(tp, '#setup')) === 'Dark mode', 'follows a light system; offers Dark mode');
+    await tp.click('#setup [data-theme-toggle]');
+    assert(await theme(tp) === 'dark' && (await label(tp, '#setup')) === 'Light mode', 'one tap switches to dark');
+    assert(await tp.evaluate(() => getComputedStyle(document.documentElement).colorScheme) === 'dark', 'form controls follow the theme');
+    await tp.click('#start');
+    assert((await label(tp, '#score')) === 'Light mode', 'scoring toggle agrees with setup');
+    await tp.reload();
+    assert(await theme(tp) === 'dark', 'theme choice survives a reload');
+    await tp.click('#score [data-theme-toggle]');
+    assert(await theme(tp) === 'light', 'second tap switches back to light');
+    const tp2 = await themePage('dark');
+    assert(await theme(tp2) === 'dark' && (await label(tp2, '#setup')) === 'Light mode', 'follows a dark system; offers Light mode');
+
+    // text contrast (WCAG AA) on setup and scoring, light and dark
+    const contrast = p => p.evaluate(() => {
+      const parse = c => { const k = c.startsWith('color(srgb') ? 255 : 1; const m = c.replace(/^color\(srgb/, '').match(/[\d.]+/g).map(Number); return {r: m[0] * k, g: m[1] * k, b: m[2] * k, a: m[3] ?? 1}; };
+      const mix = (t, b) => ({r: t.r * t.a + b.r * (1 - t.a), g: t.g * t.a + b.g * (1 - t.a), b: t.b * t.a + b.b * (1 - t.a), a: 1});
+      const lum = ({r, g, b}) => [r, g, b].map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+      const bgOf = el => { const st = []; for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c.a) { st.push(c); if (c.a >= 1) break; } } return st.reverse().reduce((o, c) => mix(c, o), {r: 255, g: 255, b: 255, a: 1}); };
+      const bad = [];
+      for (const el of document.querySelectorAll('body *')) {
+        if (!el.offsetParent || el.closest(':disabled')) continue;
+        const text = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) || (el.matches('input,select') && (el.value || el.placeholder));
+        if (!text) continue;
+        const cs = getComputedStyle(el), bg = bgOf(el), fg = mix(parse(cs.color), bg);
+        const [hi, lo] = [lum(fg), lum(bg)].sort((x, y) => y - x), ratio = (hi + .05) / (lo + .05);
+        const size = parseFloat(cs.fontSize), large = size >= 24 || (+cs.fontWeight >= 700 && size >= 18.66);
+        if (ratio < (large ? 3 : 4.5)) bad.push(`${el.tagName}.${el.className} "${el.textContent.trim().slice(0, 20)}" ${ratio.toFixed(2)}`);
+      }
+      return bad;
+    });
+    for (const [p, mode] of [[tp, 'light'], [tp2, 'dark']]) {
+      await p.reload();
+      if (!(await p.isVisible('#setup'))) await p.click('#editSetup');
+      const setupBad = await contrast(p);
+      await p.click('#start');
+      const scoreBad = await contrast(p);
+      const bad = [...setupBad, ...scoreBad];
+      assert(bad.length === 0, `text contrast meets WCAG AA in ${mode} mode${bad.length ? ': ' + bad.slice(0, 5).join('; ') : ''}`);
+    }
 
     assert(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
   } catch (e) {
